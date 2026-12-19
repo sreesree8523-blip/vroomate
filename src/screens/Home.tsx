@@ -50,15 +50,13 @@ export default function Home({ profile, pins, onRiderLive, onHost, onEditProfile
 }) {
   const evening = new Date().getHours() >= 14;
   const [route, setRoute] = useState<Route>(evening ? { from: 5, to: 1 } : { from: 1, to: 5 });
-  const [car, setCar] = useState(true);
-  const [bike, setBike] = useState(true);
+  const [open, setOpen] = useState<'both' | 'car' | 'bike'>('both');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   async function goLive() {
     setError('');
-    const modes = [car && 'car', bike && 'bike'].filter(Boolean) as string[];
-    if (!modes.length) return setError('Pick at least one: car or bike.');
+    const modes = open === 'both' ? ['car', 'bike'] : [open];
     setBusy(true);
     // close any older live broadcast of mine first, so I never appear twice
     await supabase.from('broadcasts').update({ status: 'closed' }).eq('user_id', profile.id).eq('status', 'live');
@@ -82,11 +80,13 @@ export default function Home({ profile, pins, onRiderLive, onHost, onEditProfile
         <Quiet>{evening ? 'Good evening' : 'Good morning'}, {profile.full_name.split(' ')[0]}</Quiet>
         <H1>Where to today?</H1>
         {pins.length ? <PinPicker pins={pins} route={route} onChange={setRoute} /> : <Banner tone="navy" text="Loading pins…" />}
-        <Text style={{ fontSize: 13, fontWeight: '700', color: C.quiet }}>I'm open to</Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Chip label="Car · cost share" on={car} onPress={() => setCar(!car)} />
-          <Chip label="Bike · free in beta" on={bike} onPress={() => setBike(!bike)} />
+        <Text style={{ fontSize: 13, fontWeight: '700', color: C.quiet }}>Ride in</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
+          <Chip label="Car or bike" on={open === 'both'} onPress={() => setOpen('both')} />
+          <Chip label="Car only" on={open === 'car'} onPress={() => setOpen('car')} />
+          <Chip label="Bike only" on={open === 'bike'} onPress={() => setOpen('bike')} />
         </View>
+        <Quiet>{open === 'bike' ? 'Bike rides are free in the beta.' : open === 'car' ? 'Car rides have a capped cost share, paid by UPI.' : 'You see both. Car rides have a capped cost share; bikes are free in the beta.'}</Quiet>
         {error ? <Banner text={error} /> : null}
         <Btn label="I'm heading out now" onPress={goLive} busy={busy} disabled={!pins.length} />
         <Quiet style={{ textAlign: 'center' }}>Goes live for 15 minutes. Hosts passing your pin can see you.</Quiet>

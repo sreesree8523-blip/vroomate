@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, Vibration, View } from 'react-native';
 import { Pin, Profile, supabase, friendlyError } from '../supabase';
 import { Banner, Btn, C, Card, Quiet, Screen } from '../ui';
 import { Route } from './Home';
@@ -31,7 +31,7 @@ export default function Matches({ profile, pins, broadcastId, route, modes, onTr
     ]);
     if (h.error) setError(friendlyError(h.error)); else { setError(''); setHosts((h.data ?? []) as Host[]); }
     if (r.data) setReqs(r.data as Req[]);
-    if (t.data?.length && !done.current) { done.current = true; onTrip(t.data[0].id); }
+    if (t.data?.length && !done.current) { done.current = true; Vibration.vibrate([0, 400, 200, 400]); onTrip(t.data[0].id); }
   }, [route.from, route.to, modes, profile.id, onTrip]);
 
   useEffect(() => {
@@ -102,7 +102,7 @@ export default function Matches({ profile, pins, broadcastId, route, modes, onTr
         <Text style={{ fontSize: 15, fontWeight: '700', color: C.ink }}>
           {hosts.length ? `${hosts.length} host${hosts.length > 1 ? 's' : ''} passing your pin` : 'Looking for hosts on your route…'}
         </Text>
-        {!hosts.length ? <Quiet>Keep this screen open. New hosts appear here the moment they go live. Tip: on test mornings, everyone goes live between 8:30 and 8:45.</Quiet> : null}
+        {!hosts.length ? <Quiet>Keep this screen open. New hosts appear here the moment they go live, and your phone buzzes when a host accepts you.{modes.length === 1 ? ` You chose ${modes[0]} only, so ${modes[0] === 'car' ? 'bike' : 'car'} hosts are hidden. Go back and pick "Car or bike" to see everyone.` : ''}</Quiet> : null}
         {hosts.map((h) => {
           const st = statusFor(h.broadcast_id);
           return (

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, Vibration, View } from 'react-native';
 import { Pin, Profile, supabase, friendlyError } from '../supabase';
 import { Banner, Btn, C, Card, H1, Quiet, Screen } from '../ui';
 import { PinPicker, Route } from './Home';
@@ -22,22 +22,30 @@ export default function Host({ profile, pins, initialRoute, onOpenTrip, onBack }
   const [trips, setTrips] = useState<{ id: string; request_id: string }[]>([]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const seen = useRef(new Set<string>());
   const pinName = (s: number) => pins.find((p) => p.seq === s)?.name ?? '';
 
   const refresh = useCallback(async () => {
     const w = await supabase.rpc('host_trips_last_7_days', {});
     if (typeof w.data === 'number') setWeek(w.data);
-    const o = await supabase.rpc('riders_on_route', { p_from: route.from, p_to: route.to });
+    const o = await supabase.rpc('riders_on_route', { p_from: route.from, p_to: route.to, p_vehicle: profile.vehicle_type });
     if (o.data) setOnRoute(o.data as OnRoute[]);
     if (live) {
       const r = await supabase.from('ride_requests')
         .select('id,status,from_seq,to_seq,rider:profiles!ride_requests_rider_id_fkey(full_name)')
         .eq('host_broadcast_id', live).in('status', ['pending', 'accepted']).order('created_at');
-      if (r.error) setError(friendlyError(r.error)); else setReqs((r.data ?? []) as unknown as Req[]);
+      if (r.error) setError(friendlyError(r.error));
+      else {
+        const list = (r.data ?? []) as unknown as Req[];
+        // buzz when a request arrives that we have not seen before
+        const fresh = list.filter((x) => x.status === 'pending' && !seen.current.has(x.id));
+        if (fresh.length) { Vibration.vibrate([0, 400, 200, 400]); fresh.forEach((x) => seen.current.add(x.id)); }
+        setReqs(list);
+      }
       const t = await supabase.from('trips').select('id,request_id').eq('host_id', profile.id).eq('status', 'ongoing');
       if (t.data) setTrips(t.data);
     }
-  }, [route.from, route.to, live, profile.id]);
+  }, [route.from, route.to, live, profile.id, profile.vehicle_type]);
 
   useEffect(() => {
     supabase.from('settings').select('value').eq('key', 'weekly_trip_cap').single().then(({ data }) => data && setCap(Number(data.value)));
@@ -101,7 +109,7 @@ export default function Host({ profile, pins, initialRoute, onOpenTrip, onBack }
         <Quiet>{isBike ? 'Bike' : 'Car'} · {profile.vehicle_desc}</Quiet>
         <H1>{live ? "You're live" : 'Offer your seats'}</H1>
         {!live && pins.length ? <PinPicker pins={pins} route={route} onChange={setRoute} /> : null}
-        {live ? <Banner tone="teal" text={`Live for 15 minutes on ${pinName(route.from)} → ${pinName(route.to)}. Riders on your way can request a seat.`} /> : null}
+        {live ? <Banner tone="teal" text={`Live for 15 minutes on ${pinName(route.from)} → ${pinName(route.to)}. Riders who want a ${profile.vehicle_type} see you and can request a seat. Your phone buzzes when a request arrives — keep this screen open.`} /> : null}
         {!live && (
           <Card>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -116,7 +124,7 @@ export default function Host({ profile, pins, initialRoute, onOpenTrip, onBack }
           </Card>
         )}
         <Card>
-          <Text style={{ fontSize: 14, fontWeight: '700', color: C.ink }}>Riders waiting on your way</Text>
+          <Text style={{ fontSize: 14, fontWeight: '700', color: C.ink }}>Riders on your way who want a {profile.vehicle_type}</Text>
           {onRoute.map((o) => (
             <View key={o.seq} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={{ fontSize: 14, color: C.ink }}>{o.pin_name}</Text>

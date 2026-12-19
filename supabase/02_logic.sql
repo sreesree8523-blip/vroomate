@@ -53,13 +53,14 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Riders waiting at pins along a host's route
-create or replace function public.riders_on_route(p_from int, p_to int)
+create or replace function public.riders_on_route(p_from int, p_to int, p_vehicle text default null)
 returns table (seq int, pin_name text, riders int)
 language sql stable security definer set search_path = public as $$
   select pn.seq, pn.name, count(b.id)::int
   from pins pn
   left join broadcasts b on b.role = 'rider' and b.status = 'live' and b.window_end > now()
        and b.from_seq = pn.seq and b.user_id <> auth.uid()
+       and (p_vehicle is null or p_vehicle = any(b.modes))
        and ((p_from < p_to and b.from_seq < b.to_seq) or (p_from > p_to and b.from_seq > b.to_seq))
   where pn.seq between least(p_from, p_to) and greatest(p_from, p_to)
   group by pn.seq, pn.name
