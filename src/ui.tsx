@@ -19,7 +19,8 @@ export const C = {
 };
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
-  return <View style={[{ flex: 1, backgroundColor: C.ground, paddingTop: 44 }, style]}>{children}</View>;
+  // paddingBottom keeps buttons clear of Android's on-screen navigation bar
+  return <View style={[{ flex: 1, backgroundColor: C.ground, paddingTop: 44, paddingBottom: 48 }, style]}>{children}</View>;
 }
 
 export function Wordmark({ size = 22 }: { size?: number }) {

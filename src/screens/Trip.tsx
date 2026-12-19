@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Share, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import * as Location from 'expo-location';
 import { Pin, Profile, Trip as TripT, supabase, friendlyError } from '../supabase';
 import { Banner, Btn, C, Card, H1, Quiet, Screen } from '../ui';
@@ -74,13 +74,17 @@ export default function Trip({ profile, pins, tripId, onDone, onBack }: {
     return () => { sub?.remove(); };
   }, [tripId, profile.id]);
 
-  async function send() {
-    const body = text.trim();
+  async function send(quick?: string) {
+    const body = (quick ?? text).trim();
     if (!body || !trip) return;
-    setText('');
+    if (!quick) setText('');
     const { error: e } = await supabase.from('messages').insert({ request_id: trip.request_id, sender_id: profile.id, body });
-    if (e) { setError(friendlyError(e)); setText(body); } else load();
+    if (e) { setError(friendlyError(e)); if (!quick) setText(body); } else load();
   }
+
+  const quickReplies = isHost
+    ? ['🚗 On my way', '⏱️ 5 min away', '📍 Reached the pin', '🔍 Where are you?', '👍 OK', '🙏 Thanks!']
+    : ['👋 At the pin', '🚶 Walking to the pin', '⏱️ 2 min away', '🔍 Where are you?', '👍 OK', '🙏 Thanks!'];
 
   function mapLink(p: { lat: number; lng: number }) { return `https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lng.toFixed(5)}`; }
 
@@ -115,7 +119,10 @@ export default function Trip({ profile, pins, tripId, onDone, onBack }: {
   }
 
   const dist = mine && theirs ? km(mine, theirs) : null;
-  const ago = theirs ? Math.round((Date.now() - new Date(theirs.updated_at).getTime()) / 1000) : null;
+  // phone clocks differ a little, so never show a negative age
+  const ago = theirs ? Math.max(0, Math.round((Date.now() - new Date(theirs.updated_at).getTime()) / 1000)) : null;
+  const agoText = ago == null ? '' : ago < 5 ? 'just now' : ago < 120 ? `${ago}s ago` : `${Math.round(ago / 60)} min ago`;
+  const distText = dist == null ? 'sharing location' : dist < 1 ? `${Math.round(dist * 1000)} m away` : `${dist.toFixed(1)} km away`;
 
   return (
     <Screen>
@@ -129,8 +136,9 @@ export default function Trip({ profile, pins, tripId, onDone, onBack }: {
               {isHost ? `${other?.full_name ?? 'Rider'} waits at ${pinName(seg?.from)}` : `${other?.vehicle_desc ?? ''} · ${trip?.vehicle_type === 'bike' ? 'Bike' : 'Car'}`}
             </Text>
             <Quiet>
-              {theirs ? `${isHost ? 'Rider' : 'Host'} is ${dist != null ? (dist < 1 ? `${Math.round(dist * 1000)} m` : `${dist.toFixed(1)} km`) + ' away' : 'sharing location'} · updated ${ago}s ago` : 'Waiting for their location…'}
+              {theirs ? `${isHost ? 'Rider' : 'Host'} is ${distText} · updated ${agoText}` : 'Waiting for their location…'}
             </Quiet>
+            {dist != null && dist > 50 ? <Banner tone="navy" text="Their phone shows a location far from the corridor. A VPN or a location-faking app can cause this. Ask them to switch it off." /> : null}
             {theirs ? <Btn kind="outline" label="See them on Google Maps" onPress={() => Linking.openURL(mapLink(theirs))} /> : null}
           </Card>
           {locError ? <Banner text={locError} /> : null}
@@ -152,11 +160,19 @@ export default function Trip({ profile, pins, tripId, onDone, onBack }: {
             }}
             ListEmptyComponent={<Quiet>Say where you are standing, e.g. "Blue shirt, near the bus stop".</Quiet>}
           />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingTop: 6 }} style={{ flexGrow: 0 }}>
+            {quickReplies.map((q) => (
+              <Pressable key={q} accessibilityRole="button" accessibilityLabel={`Send: ${q}`} onPress={() => send(q)}
+                style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: 999, borderWidth: 2, borderColor: C.line, backgroundColor: C.white, justifyContent: 'center' }}>
+                <Text style={{ fontSize: 14, color: C.ink }}>{q}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
           <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 8 }}>
             <TextInput value={text} onChangeText={setText} placeholder="Message" placeholderTextColor="#8A938F" maxLength={500}
-              accessibilityLabel="Message" onSubmitEditing={send}
+              accessibilityLabel="Message" onSubmitEditing={() => send()}
               style={{ flex: 1, minHeight: 48, borderWidth: 2, borderColor: C.line, borderRadius: 12, paddingHorizontal: 12, fontSize: 16, backgroundColor: C.white, color: C.ink }} />
-            <View style={{ width: 90 }}><Btn label="Send" onPress={send} disabled={!text.trim()} /></View>
+            <View style={{ width: 90 }}><Btn label="Send" onPress={() => send()} disabled={!text.trim()} /></View>
           </View>
         </View>
         <View style={{ padding: 20, paddingTop: 0, gap: 8 }}>

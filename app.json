@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vroomate",
     "slug": "vroomate",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,7 +11,7 @@
     },
     "android": {
       "package": "com.vroomate.friends",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#14214D",
         "foregroundImage": "./assets/android-icon-foreground.png",
