@@ -1,0 +1,67 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Draw the app icons
+        run: |
+          pip install --quiet pillow
+          python scripts/make_icons.py
+
+      - name: Install libraries
+        run: npm install --no-audit --no-fund
+
+      - name: Check code for mistakes
+        run: npm run typecheck
+
+      - name: Create the Android project
+        run: npx expo prebuild --platform android --no-install --clean
+        env:
+          CI: 1
+          EXPO_NO_TELEMETRY: 1
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk vroomate-friends-test.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vroomate-apk
+          path: vroomate-friends-test.apk
+
+      - name: Publish as the friends-test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete friends-test --yes --cleanup-tag || true
+          gh release create friends-test vroomate-friends-test.apk \
+            --title "Vroomate friends test (build ${{ github.run_number }})" \
+            --notes "Android install file for the friends test. Built from ${{ github.sha }}."
